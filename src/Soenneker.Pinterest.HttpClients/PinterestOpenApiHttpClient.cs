@@ -13,6 +13,8 @@ namespace Soenneker.Pinterest.HttpClients;
 
 public sealed class PinterestOpenApiHttpClient : IPinterestOpenApiHttpClient
 {
+    private readonly string _httpClientCacheKey = $"{nameof(PinterestOpenApiHttpClient)}:{Guid.NewGuid():N}";
+
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
@@ -26,7 +28,7 @@ public sealed class PinterestOpenApiHttpClient : IPinterestOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(nameof(PinterestOpenApiHttpClient), (config: _config, baseUrl: _config["Pinterest:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Pinterest:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
         {
             var apiKey = state.config.GetStringStrict("Pinterest:AccessToken");
             string authHeaderName = state.config["Pinterest:AuthHeaderName"] ?? "Authorization";
@@ -46,11 +48,11 @@ public sealed class PinterestOpenApiHttpClient : IPinterestOpenApiHttpClient
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(nameof(PinterestOpenApiHttpClient));
+        _httpClientCache.RemoveSync(_httpClientCacheKey);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(nameof(PinterestOpenApiHttpClient));
+        return _httpClientCache.Remove(_httpClientCacheKey);
     }
 }
