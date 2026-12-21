@@ -13,12 +13,12 @@ namespace Soenneker.Pinterest.HttpClients;
 
 public sealed class PinterestOpenApiHttpClient : IPinterestOpenApiHttpClient
 {
-    private readonly string _httpClientCacheKey = $"{nameof(PinterestOpenApiHttpClient)}:{Guid.NewGuid():N}";
+    private readonly string _httpClientCacheKey = CreateCacheKey();
 
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
-    private const string _prodBaseUrl = "https://api.pinterest.com/v5";
+    private static readonly Uri _prodBaseAddress = new("https://api.pinterest.com/v5");
 
     public PinterestOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -28,22 +28,30 @@ public sealed class PinterestOpenApiHttpClient : IPinterestOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Pinterest:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, _config, static config =>
         {
-            var apiKey = state.config.GetStringStrict("Pinterest:AccessToken");
-            string authHeaderName = state.config["Pinterest:AuthHeaderName"] ?? "Authorization";
-            string authHeaderValueTemplate = state.config["Pinterest:AuthHeaderValueTemplate"] ?? "Bearer {token}";
-            string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
+            string? baseUrl = config["Pinterest:ClientBaseUrl"];
+            var apiKey = config.GetStringStrict("Pinterest:AccessToken");
+            string authHeaderName = config["Pinterest:AuthHeaderName"] ?? "Authorization";
+            string? template = config["Pinterest:AuthHeaderValueTemplate"];
+            string authHeaderValue = template is null ? "Bearer " + apiKey : template.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             return new HttpClientOptions
             {
-                BaseAddress = new Uri(state.baseUrl),
+                BaseAddress = baseUrl is null ? _prodBaseAddress : new Uri(baseUrl),
                 DefaultRequestHeaders = new Dictionary<string, string>
                 {
                     {authHeaderName, authHeaderValue},
                 }
             };
         }, cancellationToken);
+    }
+
+    private static string CreateCacheKey()
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        Guid.NewGuid().TryWriteBytes(bytes);
+        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
